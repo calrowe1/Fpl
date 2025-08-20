@@ -1,0 +1,98 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+
+// Single-file React app with TailwindCSS classes. // Tracks forfeits for every FPL Gameweek (1–38). Saves to localStorage. // Includes export/import, quick clear, and print.
+
+const TOTAL_GAMEWEEKS = 38; const STORAGE_KEY = "fplForfeits_v1";
+
+function useLocalStorageState(key, initialValue) { const [state, setState] = useState(() => { try { const raw = localStorage.getItem(key); if (raw) return JSON.parse(raw); } catch {} return typeof initialValue === "function" ? initialValue() : initialValue; }); useEffect(() => { try { localStorage.setItem(key, JSON.stringify(state)); } catch {} }, [key, state]); return [state, setState]; }
+
+const defaultForfeits = () => Array.from({ length: TOTAL_GAMEWEEKS }, () => "");
+
+export default function App() { const [leagueName, setLeagueName] = useLocalStorageState( "fplLeagueName_v1", "cal should get a buzz cut" ); const [forfeits, setForfeits] = useLocalStorageState(STORAGE_KEY, defaultForfeits); const [search, setSearch] = useState(""); const fileInputRef = useRef(null);
+
+const filledCount = useMemo( () => forfeits.filter((f) => f && f.trim().length > 0).length, [forfeits] );
+
+const weeks = useMemo(() => { const all = Array.from({ length: TOTAL_GAMEWEEKS }, (_, i) => ({ week: i + 1, forfeit: forfeits[i] ?? "", })); if (!search.trim()) return all; const q = search.toLowerCase(); return all.filter( (w) => ${w.week}.includes(q) || (w.forfeit || "").toLowerCase().includes(q) ); }, [forfeits, search]);
+
+function updateForfeit(index, value) { setForfeits((prev) => { const next = [...prev]; next[index] = value; return next; }); }
+
+function clearAll() { if (!confirm("Clear all forfeits? This cannot be undone.")) return; setForfeits(defaultForfeits()); }
+
+function exportData() { const payload = { name: leagueName, updatedAt: new Date().toISOString(), forfeits, }; const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json", }); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = ${leagueName.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-forfeits.json; a.click(); URL.revokeObjectURL(url); }
+
+function importData(file) { if (!file) return; const reader = new FileReader(); reader.onload = () => { try { const obj = JSON.parse(String(reader.result)); if (!obj || !Array.isArray(obj.forfeits)) throw new Error("Invalid file"); const arr = Array.from({ length: TOTAL_GAMEWEEKS }, (_, i) => obj.forfeits[i] || ""); if (typeof obj.name === "string" && obj.name.trim()) setLeagueName(obj.name.trim()); setForfeits(arr); alert("Import successful!"); } catch (e) { alert("Couldn't import that file. Make sure it's an export from this app."); } finally { if (fileInputRef.current) fileInputRef.current.value = ""; } }; reader.readAsText(file); }
+
+return ( <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white text-slate-900"> <header className="sticky top-0 z-20 backdrop-blur bg-white/70 border-b border-slate-200"> <div className="mx-auto max-w-5xl px-4 py-4 flex items-center gap-3"> <div className="shrink-0 w-10 h-10 rounded-2xl bg-slate-900 text-white grid place-items-center font-bold">FPL</div> <div className="flex-1"> <input value={leagueName} onChange={(e) => setLeagueName(e.target.value)} className="w-full bg-transparent text-xl sm:text-2xl font-extrabold tracking-tight outline-none" placeholder="League name" /> <p className="text-xs text-slate-500 mt-0.5">Track forfeits for all 38 gameweeks. Auto-saves locally.</p> </div> <div className="flex items-center gap-2"> <button
+onClick={exportData}
+className="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-sm"
+title="Download a JSON backup"
+> Export </button> <label className="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-sm cursor-pointer"> Import <input ref={fileInputRef} type="file" accept="application/json" className="hidden" onChange={(e) => importData(e.target.files?.[0])} /> </label> <button
+onClick={clearAll}
+className="px-3 py-2 rounded-xl border border-rose-300 text-rose-700 hover:bg-rose-50 text-sm"
+title="Clear all forfeits"
+> Clear </button> <button onClick={() => window.print()} className="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-sm" title="Print or save as PDF" > Print </button> </div> </div> </header>
+
+<main className="mx-auto max-w-5xl px-4 py-6">
+    <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="text-sm text-slate-600">Filled: <span className="font-semibold">{filledCount}</span> / {TOTAL_GAMEWEEKS}</div>
+      <input
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        className="w-60 max-w-full rounded-2xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400"
+        placeholder="Search week or forfeit…"
+      />
+    </div>
+
+    <section className="grid grid-cols-1 sm:grid-cols-2 gap-3 print:grid-cols-2">
+      {weeks.map(({ week, forfeit }) => (
+        <article key={week} className="rounded-2xl border border-slate-200 bg-white shadow-sm hover:shadow-md transition-shadow">
+          <div className="p-4 flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">Gameweek {week}</h2>
+              <span className="text-[11px] uppercase tracking-wide text-slate-500">Forfeit</span>
+            </div>
+            <input
+              value={forfeit}
+              onChange={(e) => updateForfeit(week - 1, e.target.value)}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400"
+              placeholder="Type the forfeit for this week…"
+            />
+            <div className="flex justify-end gap-2 text-xs">
+              {forfeits[week - 1] ? (
+                <button
+                  className="px-2 py-1 rounded-lg border border-slate-300 hover:bg-slate-100"
+                  onClick={() => updateForfeit(week - 1, "")}
+                >
+                  Clear row
+                </button>
+              ) : (
+                <button
+                  className="px-2 py-1 rounded-lg border border-slate-300 hover:bg-slate-100"
+                  onClick={() => updateForfeit(week - 1, "TBD")}
+                >
+                  Set TBD
+                </button>
+              )}
+            </div>
+          </div>
+        </article>
+      ))}
+    </section>
+
+    <footer className="text-xs text-slate-500 mt-6 mb-10">
+      Pro tip: Use <kbd className="px-1.5 py-0.5 rounded border">Export</kbd> to share with friends, and <kbd className="px-1.5 py-0.5 rounded border">Print</kbd> to make a wall chart.
+    </footer>
+  </main>
+
+  <style>{`
+    @media print {
+      header, .no-print { display: none !important; }
+      main { padding: 0 !important; }
+      article { break-inside: avoid; }
+      body { background: white !important; }
+    }
+  `}</style>
+</div>
+
+); }
+
